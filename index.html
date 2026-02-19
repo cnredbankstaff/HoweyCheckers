@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sorry Checkers</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&amp;family=Nunito:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <style>
+    .font-bangers { font-family: 'Bangers', cursive; }
+    .font-nunito { font-family: 'Nunito', sans-serif; }
+    
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 5px currentColor; }
+      50% { box-shadow: 0 0 20px currentColor, 0 0 30px currentColor; }
+    }
+    
+    @keyframes bounce-in {
+      0% { transform: scale(0); }
+      50% { transform: scale(1.2); }
+      100% { transform: scale(1); }
+    }
+    
+    @keyframes card-flip {
+      0% { transform: rotateY(0deg); }
+      50% { transform: rotateY(90deg); }
+      100% { transform: rotateY(0deg); }
+    }
+    
+    .animate-slide-in { animation: slideIn 0.5s ease-out forwards; }
+    .animate-pulse-glow { animation: pulse-glow 1.5s ease-in-out infinite; }
+    .animate-bounce-in { animation: bounce-in 0.4s ease-out; }
+    .animate-card-flip { animation: card-flip 0.6s ease-in-out; }
+    
+    .piece {
+      transition: all 0.3s ease;
+      cursor: pointer;
+    }
+    
+    .piece:hover { transform: scale(1.1); }
+    .piece.selected { animation: pulse-glow 1s ease-in-out infinite; }
+    .piece.king::after {
+      content: '👑';
+      position: absolute;
+      top: -8px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 14px;
+    }
+    
+    .valid-move {
+      background: radial-gradient(circle, rgba(34, 197, 94, 0.6) 0%, transparent 70%);
+      animation: pulse-glow 1s ease-in-out infinite;
+      color: #22c55e;
+    }
+    
+    .card-deck {
+      perspective: 1000px;
+    }
+    
+    .game-card {
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    
+    .game-card:hover {
+      transform: translateY(-5px) scale(1.05);
+      box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+    }
+  </style>
+  <style>body { box-sizing: border-box; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full font-nunito">
+  <div id="app" class="h-full w-full overflow-auto" style="background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);">
+   <!-- Instructions Modal -->
+   <div id="instructions-modal" class="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+    <div class="bg-gradient-to-br from-amber-100 to-orange-100 rounded-2xl p-6 max-w-lg w-full max-h-[90%] overflow-auto animate-slide-in shadow-2xl border-4 border-amber-600">
+     <h1 id="modal-title" class="font-bangers text-4xl text-center text-amber-800 mb-4 tracking-wide">🎲 Sorry Checkers! 🎲</h1>
+     <div class="space-y-4 text-gray-800">
+      <div class="bg-white/60 rounded-xl p-4">
+       <h2 class="font-bold text-lg text-amber-700 mb-2">🎯 Goal</h2>
+       <p>Capture all enemy pieces or block them from moving!</p>
+      </div>
+      <div class="bg-white/60 rounded-xl p-4">
+       <h2 class="font-bold text-lg text-amber-700 mb-2">🃏 Sorry! Cards</h2>
+       <ul class="space-y-2 text-sm">
+        <li><span class="font-bold text-blue-600">1-4:</span> Move a piece forward 1-4 spaces diagonally</li>
+        <li><span class="font-bold text-green-600">7:</span> Split between two pieces (e.g., 3+4)</li>
+        <li><span class="font-bold text-purple-600">10:</span> Move 10 OR go back 1 space</li>
+        <li><span class="font-bold text-red-600">11:</span> Swap positions with any enemy piece!</li>
+        <li><span class="font-bold text-orange-600">SORRY!:</span> Send an enemy piece back to start!</li>
+       </ul>
+      </div>
+      <div class="bg-white/60 rounded-xl p-4">
+       <h2 class="font-bold text-lg text-amber-700 mb-2">👑 Kings</h2>
+       <p>Reach the opposite end to become a King - move in ANY diagonal direction!</p>
+      </div>
+      <div class="bg-white/60 rounded-xl p-4">
+       <h2 class="font-bold text-lg text-amber-700 mb-2">⚔️ Captures</h2>
+       <p>Jump over adjacent enemies to capture them (like checkers). Chain jumps allowed!</p>
+      </div>
+     </div><button id="start-btn" class="w-full mt-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-xl rounded-xl shadow-lg transition-all hover:scale-105 active:scale-95"> Let's Play! 🎮 </button>
+    </div>
+   </div><!-- Options Modal -->
+   <div id="options-modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+    <div class="bg-gradient-to-br from-amber-100 to-orange-100 rounded-2xl p-6 max-w-md w-full animate-slide-in shadow-2xl border-4 border-amber-600">
+     <h2 class="font-bangers text-2xl text-amber-800 mb-4">⚙️ Game Options</h2>
+     <div class="space-y-4">
+      <div class="bg-white/60 rounded-lg p-4"><label class="flex items-center gap-3 cursor-pointer"> <input type="checkbox" id="option-captures" checked class="w-5 h-5"> <span class="font-bold text-gray-800">⚔️ Allow Captures</span> </label>
+      </div>
+      <div class="bg-white/60 rounded-lg p-4"><label class="flex items-center gap-3 cursor-pointer"> <input type="checkbox" id="option-kings" checked class="w-5 h-5"> <span class="font-bold text-gray-800">👑 Enable Kings</span> </label>
+      </div>
+      <div class="bg-white/60 rounded-lg p-4"><label class="flex items-center gap-3 cursor-pointer"> <input type="checkbox" id="option-sorry" checked class="w-5 h-5"> <span class="font-bold text-gray-800">SORRY! Card</span> </label>
+      </div>
+      <div class="bg-white/60 rounded-lg p-4"><label class="flex items-center gap-3 cursor-pointer"> <input type="checkbox" id="option-swap" checked class="w-5 h-5"> <span class="font-bold text-gray-800">11 Swap Card</span> </label>
+      </div>
+      <div class="bg-white/60 rounded-lg p-4"><label class="flex items-center gap-3 cursor-pointer"> <input type="checkbox" id="option-7split" checked class="w-5 h-5"> <span class="font-bold text-gray-800">7 Split Card</span> </label>
+      </div>
+      <div class="bg-white/60 rounded-lg p-4"><label class="font-bold text-gray-800 block mb-2">CPU Difficulty:</label> <select id="difficulty-select" class="w-full p-2 rounded border-2 border-gray-400"> <option value="easy">Easy 🤖</option> <option value="medium" selected>Medium 🎯</option> <option value="hard">Hard 🧠</option> </select>
+      </div>
+     </div>
+     <div class="flex gap-3 mt-6"><button id="back-to-instructions-btn" class="flex-1 py-2 bg-gray-500 hover:bg-gray-600 text-white font-bold rounded-lg transition-all"> Back </button> <button id="start-game-btn" class="flex-1 py-2 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-bold rounded-lg transition-all"> Start Game! </button>
+     </div>
+    </div>
+   </div><!-- Game Container -->
+   <div id="game-container" class="hidden h-full flex flex-col p-4">
+    <!-- Header -->
+    <div class="text-center mb-4">
+     <h1 id="game-title" class="font-bangers text-3xl md:text-4xl text-amber-400 tracking-wide drop-shadow-lg">Sorry Checkers!</h1>
+    </div><!-- Status Bar -->
+    <div class="flex justify-between items-center mb-4 px-2">
+     <div class="flex items-center gap-2">
+      <div class="w-6 h-6 rounded-full bg-gradient-to-br from-red-400 to-red-600 shadow-lg"></div><span class="text-white font-bold">You: <span id="player-score">12</span></span>
+     </div>
+     <div id="turn-indicator" class="px-4 py-2 rounded-full font-bold text-sm"></div>
+     <div class="flex items-center gap-2">
+      <span class="text-white font-bold">CPU: <span id="cpu-score">12</span></span>
+      <div class="w-6 h-6 rounded-full bg-gradient-to-br from-gray-700 to-gray-900 shadow-lg border-2 border-gray-500"></div>
+     </div>
+    </div><!-- Game Board -->
+    <div class="flex-1 flex items-center justify-center">
+     <div class="relative">
+      <div id="board" class="grid grid-cols-8 gap-0 rounded-lg overflow-hidden shadow-2xl border-4 border-amber-700" style="width: min(90vw, 400px); height: min(90vw, 400px);"></div>
+     </div>
+    </div><!-- Card Area -->
+    <div class="mt-4">
+     <div class="text-center mb-2">
+      <span class="text-amber-300 font-bold text-sm">Your Card:</span>
+     </div>
+     <div class="flex justify-center items-center gap-4">
+      <div id="current-card" class="card-deck"></div><button id="draw-card-btn" class="px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-600 hover:from-green-600 hover:to-emerald-700 text-white font-bold rounded-lg shadow-lg transition-all hover:scale-105 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"> Draw Card 🃏 </button>
+     </div>
+    </div><!-- Message Area -->
+    <div id="message" class="mt-4 text-center text-white font-bold text-lg min-h-[28px]"></div><!-- New Game Button -->
+    <div class="mt-2 text-center">
+     <button id="new-game-btn" class="px-4 py-2 bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-bold rounded-lg shadow-lg transition-all hover:scale-105 text-sm"> New Game 🔄 </button>
+    </div>
+   </div><!-- Win Modal -->
+   <div id="win-modal" class="hidden fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+    <div class="bg-gradient-to-br from-yellow-100 to-amber-100 rounded-2xl p-8 max-w-md w-full text-center animate-bounce-in shadow-2xl border-4 border-yellow-500">
+     <div class="text-6xl mb-4" id="win-emoji">
+      🏆
+     </div>
+     <h2 id="win-text" class="font-bangers text-4xl text-amber-800 mb-4"></h2><button id="play-again-btn" class="px-6 py-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white font-bold text-xl rounded-xl shadow-lg transition-all hover:scale-105"> Play Again! 🎮 </button>
+    </div>
+   </div>
+  </div>
+  <script>
+    // Default configuration
+    const defaultConfig = {
+      game_title: 'Sorry Checkers!',
+      primary_color: '#f59e0b',
+      secondary_color: '#1a1a2e',
+      text_color: '#ffffff',
+      accent_color: '#22c55e',
+      board_color: '#92400e'
+    };
+
+    // Game State
+    let board = [];
+    let selectedPiece = null;
+    let currentCard = null;
+    let isPlayerTurn = true;
+    let validMoves = [];
+    let gameOver = false;
+
+    // Card types
+    const CARDS = [
+      { value: 1, name: '1', color: 'blue' },
+      { value: 2, name: '2', color: 'blue' },
+      { value: 3, name: '3', color: 'blue' },
+      { value: 4, name: '4', color: 'blue' },
+      { value: 7, name: '7', color: 'green', special: 'split' },
+      { value: 10, name: '10', color: 'purple', special: 'tenOrBack' },
+      { value: 11, name: '11', color: 'red', special: 'swap' },
+      { value: 0, name: 'SORRY!', color: 'orange', special: 'sorry' }
+    ];
+
+    // Initialize board
+    function initBoard() {
+      board = [];
+      for (let row = 0; row < 8; row++) {
+        board[row] = [];
+        for (let col = 0; col < 8; col++) {
+          if ((row + col) % 2 === 1) {
+            if (row < 3) {
+              board[row][col] = { player: 'cpu', king: false };
+            } else if (row > 4) {
+              board[row][col] = { player: 'human', king: false };
+            } else {
+              board[row][col] = null;
+            }
+          } else {
+            board[row][col] = null;
+          }
+        }
+      }
+      selectedPiece = null;
+      currentCard = null;
+      isPlayerTurn = true;
+      validMoves = [];
+      gameOver = false;
+      renderBoard();
+      updateScores();
+      updateTurnIndicator();
+      document.getElementById('current-card').innerHTML = '<div class="w-20 h-28 bg-gradient-to-br from-gray-600 to-gray-800 rounded-lg flex items-center justify-center text-3xl shadow-lg border-2 border-gray-500">🃏</div>';
+      document.getElementById('draw-card-btn').disabled = false;
+      setMessage('Draw a card to begin your turn!');
+    }
+
+    function renderBoard() {
+      const boardEl = document.getElementById('board');
+      boardEl.innerHTML = '';
+      
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const cell = document.createElement('div');
+          const isLight = (row + col) % 2 === 0;
+          cell.className = `aspect-square flex items-center justify-center relative ${isLight ? 'bg-amber-200' : 'bg-amber-800'}`;
+          cell.dataset.row = row;
+          cell.dataset.col = col;
+          
+          // Check if valid move
+          const isValidMove = validMoves.some(m => m.row === row && m.col === col);
+          if (isValidMove) {
+            cell.classList.add('valid-move');
+            cell.innerHTML = '<div class="w-4 h-4 rounded-full bg-green-400/60"></div>';
+          }
+          
+          const piece = board[row][col];
+          if (piece) {
+            const pieceEl = document.createElement('div');
+            const isHuman = piece.player === 'human';
+            pieceEl.className = `piece w-[80%] h-[80%] rounded-full relative flex items-center justify-center shadow-lg ${
+              isHuman 
+                ? 'bg-gradient-to-br from-red-400 to-red-600 border-2 border-red-300' 
+                : 'bg-gradient-to-br from-gray-600 to-gray-900 border-2 border-gray-400'
+            }`;
+            
+            if (piece.king) {
+              pieceEl.classList.add('king');
+            }
+            
+            if (selectedPiece && selectedPiece.row === row && selectedPiece.col === col) {
+              pieceEl.classList.add('selected');
+            }
+            
+            pieceEl.dataset.row = row;
+            pieceEl.dataset.col = col;
+            cell.appendChild(pieceEl);
+          }
+          
+          cell.addEventListener('click', () => handleCellClick(row, col));
+          boardEl.appendChild(cell);
+        }
+      }
+    }
+
+    function drawCard() {
+      if (gameOver || !isPlayerTurn) return;
+      
+      // Filter cards based on options
+      let availableCards = CARDS.filter(card => {
+        if (card.value === 0 && !gameOptions.includeSorry) return false; // SORRY
+        if (card.value === 11 && !gameOptions.includeSwap) return false; // SWAP
+        if (card.value === 7 && !gameOptions.include7Split) return false; // 7 SPLIT
+        return true;
+      });
+      
+      if (availableCards.length === 0) availableCards = CARDS;
+      
+      currentCard = availableCards[Math.floor(Math.random() * availableCards.length)];
+      renderCard(currentCard);
+      document.getElementById('draw-card-btn').disabled = true;
+      setMessage(`You drew ${currentCard.name}! Select a piece to move.`);
+      selectedPiece = null;
+      validMoves = [];
+      renderBoard();
+    }
+
+    function renderCard(card) {
+      const cardEl = document.getElementById('current-card');
+      const colors = {
+        blue: 'from-blue-400 to-blue-600',
+        green: 'from-green-400 to-green-600',
+        purple: 'from-purple-400 to-purple-600',
+        red: 'from-red-400 to-red-600',
+        orange: 'from-orange-400 to-orange-600'
+      };
+      
+      cardEl.innerHTML = `
+        <div class="game-card w-20 h-28 bg-gradient-to-br ${colors[card.color]} rounded-lg flex flex-col items-center justify-center text-white font-bold shadow-xl border-2 border-white/30 animate-card-flip">
+          <span class="text-2xl">${card.name}</span>
+          ${card.special ? `<span class="text-xs mt-1 opacity-80">${card.special}</span>` : ''}
+        </div>
+      `;
+    }
+
+    function handleCellClick(row, col) {
+      if (gameOver || !isPlayerTurn || !currentCard) return;
+      
+      const piece = board[row][col];
+      
+      // Check if clicking on valid move
+      const validMove = validMoves.find(m => m.row === row && m.col === col);
+      if (validMove && selectedPiece) {
+        executeMove(selectedPiece, validMove);
+        return;
+      }
+      
+      // Select piece
+      if (piece && piece.player === 'human') {
+        selectedPiece = { row, col, piece };
+        calculateValidMoves();
+        renderBoard();
+        
+        if (validMoves.length === 0) {
+          setMessage('No valid moves for this piece. Try another!');
+        }
+      }
+    }
+
+    function calculateValidMoves() {
+      validMoves = [];
+      if (!selectedPiece || !currentCard) return;
+      
+      const { row, col, piece } = selectedPiece;
+      
+      // Sorry card - can send enemy back
+      if (currentCard.special === 'sorry') {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (board[r][c] && board[r][c].player === 'cpu') {
+              validMoves.push({ row: r, col: c, type: 'sorry' });
+            }
+          }
+        }
+        return;
+      }
+      
+      // Swap card
+      if (currentCard.special === 'swap') {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (board[r][c] && board[r][c].player === 'cpu') {
+              validMoves.push({ row: r, col: c, type: 'swap' });
+            }
+          }
+        }
+        return;
+      }
+      
+      // Regular moves
+      const moveDistance = currentCard.value === 10 ? 10 : currentCard.value;
+      const directions = piece.king && gameOptions.enableKings
+        ? [[-1, -1], [-1, 1], [1, -1], [1, 1]] 
+        : [[-1, -1], [-1, 1]]; // Human moves up
+      
+      // Check capture moves first (like checkers)
+      if (gameOptions.allowCaptures) {
+        for (const [dr, dc] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+          if (!piece.king && dr === 1) continue; // Non-kings can't go back for captures unless special
+          
+          const jumpRow = row + dr * 2;
+          const jumpCol = col + dc * 2;
+          const midRow = row + dr;
+          const midCol = col + dc;
+          
+          if (jumpRow >= 0 && jumpRow < 8 && jumpCol >= 0 && jumpCol < 8) {
+            if (board[midRow][midCol]?.player === 'cpu' && !board[jumpRow][jumpCol]) {
+              validMoves.push({ row: jumpRow, col: jumpCol, type: 'capture', captureRow: midRow, captureCol: midCol });
+            }
+          }
+        }
+      }
+      
+      // Regular diagonal moves based on card value
+      for (let dist = 1; dist <= moveDistance; dist++) {
+        for (const [dr, dc] of directions) {
+          const newRow = row + dr * dist;
+          const newCol = col + dc * dist;
+          
+          if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8 && !board[newRow][newCol]) {
+            // Check path is clear
+            let pathClear = true;
+            for (let i = 1; i < dist; i++) {
+              if (board[row + dr * i][col + dc * i]) {
+                pathClear = false;
+                break;
+              }
+            }
+            if (pathClear) {
+              validMoves.push({ row: newRow, col: newCol, type: 'move' });
+            }
+          }
+        }
+      }
+      
+      // 10 card can also go back 1
+      if (currentCard.special === 'tenOrBack') {
+        const backDirs = [[1, -1], [1, 1]];
+        for (const [dr, dc] of backDirs) {
+          const newRow = row + dr;
+          const newCol = col + dc;
+          if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8 && !board[newRow][newCol]) {
+            validMoves.push({ row: newRow, col: newCol, type: 'move' });
+          }
+        }
+      }
+    }
+
+    function executeMove(from, to) {
+      const piece = board[from.row][from.col];
+      
+      if (to.type === 'sorry') {
+        // Send enemy back to their start row
+        const enemy = board[to.row][to.col];
+        board[to.row][to.col] = null;
+        // Find empty spot in enemy start
+        for (let c = 0; c < 8; c++) {
+          if ((0 + c) % 2 === 1 && !board[0][c]) {
+            board[0][c] = enemy;
+            break;
+          }
+        }
+        setMessage('SORRY! Enemy sent back to start!');
+      } else if (to.type === 'swap') {
+        // Swap positions
+        const enemy = board[to.row][to.col];
+        board[to.row][to.col] = piece;
+        board[from.row][from.col] = enemy;
+        setMessage('Swapped positions!');
+      } else if (to.type === 'capture') {
+        // Capture move
+        board[to.captureRow][to.captureCol] = null;
+        board[to.row][to.col] = piece;
+        board[from.row][from.col] = null;
+        setMessage('Captured an enemy piece!');
+      } else {
+        // Normal move
+        board[to.row][to.col] = piece;
+        board[from.row][from.col] = null;
+        setMessage('Piece moved!');
+      }
+      
+      // Check for king promotion
+      if (to.row === 0 && piece.player === 'human' && !piece.king) {
+        piece.king = true;
+        setMessage('👑 Your piece became a King!');
+      }
+      
+      selectedPiece = null;
+      validMoves = [];
+      currentCard = null;
+      
+      updateScores();
+      renderBoard();
+      
+      if (checkWin()) return;
+      
+      // CPU turn
+      isPlayerTurn = false;
+      updateTurnIndicator();
+      setTimeout(cpuTurn, 1000);
+    }
+
+    function cpuTurn() {
+      if (gameOver) return;
+      
+      // Filter cards based on options
+      let availableCards = CARDS.filter(card => {
+        if (card.value === 0 && !gameOptions.includeSorry) return false;
+        if (card.value === 11 && !gameOptions.includeSwap) return false;
+        if (card.value === 7 && !gameOptions.include7Split) return false;
+        return true;
+      });
+      
+      if (availableCards.length === 0) availableCards = CARDS;
+      
+      // Draw card for CPU
+      const cpuCard = availableCards[Math.floor(Math.random() * availableCards.length)];
+      setMessage(`CPU drew ${cpuCard.name}...`);
+      
+      setTimeout(() => {
+        // Find all CPU pieces
+        const cpuPieces = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (board[r][c]?.player === 'cpu') {
+              cpuPieces.push({ row: r, col: c, piece: board[r][c] });
+            }
+          }
+        }
+        
+        // Try to find a move
+        let bestMove = null;
+        let bestPiece = null;
+        
+        for (const cpuPiece of cpuPieces) {
+          const moves = getCPUMoves(cpuPiece, cpuCard);
+          for (const move of moves) {
+            if (!bestMove || move.type === 'capture' || move.type === 'sorry') {
+              bestMove = move;
+              bestPiece = cpuPiece;
+            }
+          }
+        }
+        
+        if (bestMove && bestPiece) {
+          executeCPUMove(bestPiece, bestMove, cpuCard);
+        } else {
+          setMessage('CPU has no valid moves!');
+        }
+        
+        if (checkWin()) return;
+        
+        isPlayerTurn = true;
+        updateTurnIndicator();
+        document.getElementById('draw-card-btn').disabled = false;
+        if (!gameOver) {
+          setTimeout(() => setMessage('Your turn! Draw a card.'), 500);
+        }
+      }, 800);
+    }
+
+    function getCPUMoves(cpuPiece, card) {
+      const moves = [];
+      const { row, col, piece } = cpuPiece;
+      
+      if (card.special === 'sorry') {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (board[r][c]?.player === 'human') {
+              moves.push({ row: r, col: c, type: 'sorry' });
+            }
+          }
+        }
+        return moves;
+      }
+      
+      if (card.special === 'swap') {
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if (board[r][c]?.player === 'human') {
+              moves.push({ row: r, col: c, type: 'swap' });
+            }
+          }
+        }
+        return moves;
+      }
+      
+      const moveDistance = card.value === 10 ? 10 : card.value;
+      const directions = piece.king && gameOptions.enableKings ? [[-1, -1], [-1, 1], [1, -1], [1, 1]] : [[1, -1], [1, 1]];
+      
+      // Captures
+      if (gameOptions.allowCaptures) {
+        for (const [dr, dc] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) {
+          if (!piece.king && dr === -1) continue;
+          
+          const jumpRow = row + dr * 2;
+          const jumpCol = col + dc * 2;
+          const midRow = row + dr;
+          const midCol = col + dc;
+          
+          if (jumpRow >= 0 && jumpRow < 8 && jumpCol >= 0 && jumpCol < 8) {
+            if (board[midRow]?.[midCol]?.player === 'human' && !board[jumpRow][jumpCol]) {
+              moves.push({ row: jumpRow, col: jumpCol, type: 'capture', captureRow: midRow, captureCol: midCol });
+            }
+          }
+        }
+      }
+      
+      // Regular moves
+      for (let dist = 1; dist <= moveDistance; dist++) {
+        for (const [dr, dc] of directions) {
+          const newRow = row + dr * dist;
+          const newCol = col + dc * dist;
+          
+          if (newRow >= 0 && newRow < 8 && newCol >= 0 && newCol < 8 && !board[newRow][newCol]) {
+            let pathClear = true;
+            for (let i = 1; i < dist; i++) {
+              if (board[row + dr * i]?.[col + dc * i]) {
+                pathClear = false;
+                break;
+              }
+            }
+            if (pathClear) {
+              moves.push({ row: newRow, col: newCol, type: 'move' });
+            }
+          }
+        }
+      }
+      
+      return moves;
+    }
+
+    function executeCPUMove(from, to, card) {
+      const piece = board[from.row][from.col];
+      
+      if (to.type === 'sorry') {
+        const enemy = board[to.row][to.col];
+        board[to.row][to.col] = null;
+        for (let c = 0; c < 8; c++) {
+          if ((7 + c) % 2 === 1 && !board[7][c]) {
+            board[7][c] = enemy;
+            break;
+          }
+        }
+        setMessage('CPU used SORRY! on your piece!');
+      } else if (to.type === 'swap') {
+        const enemy = board[to.row][to.col];
+        board[to.row][to.col] = piece;
+        board[from.row][from.col] = enemy;
+        setMessage('CPU swapped with your piece!');
+      } else if (to.type === 'capture') {
+        board[to.captureRow][to.captureCol] = null;
+        board[to.row][to.col] = piece;
+        board[from.row][from.col] = null;
+        setMessage('CPU captured your piece!');
+      } else {
+        board[to.row][to.col] = piece;
+        board[from.row][from.col] = null;
+        setMessage('CPU moved a piece.');
+      }
+      
+      if (to.row === 7 && piece.player === 'cpu' && !piece.king) {
+        piece.king = true;
+        setMessage('👑 CPU piece became a King!');
+      }
+      
+      updateScores();
+      renderBoard();
+    }
+
+    function updateScores() {
+      let playerCount = 0, cpuCount = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c]?.player === 'human') playerCount++;
+          if (board[r][c]?.player === 'cpu') cpuCount++;
+        }
+      }
+      document.getElementById('player-score').textContent = playerCount;
+      document.getElementById('cpu-score').textContent = cpuCount;
+    }
+
+    function updateTurnIndicator() {
+      const indicator = document.getElementById('turn-indicator');
+      if (isPlayerTurn) {
+        indicator.textContent = '🔴 Your Turn';
+        indicator.className = 'px-4 py-2 rounded-full font-bold text-sm bg-red-500 text-white';
+      } else {
+        indicator.textContent = '⚫ CPU Turn';
+        indicator.className = 'px-4 py-2 rounded-full font-bold text-sm bg-gray-700 text-white';
+      }
+    }
+
+    function setMessage(msg) {
+      document.getElementById('message').textContent = msg;
+    }
+
+    function checkWin() {
+      let playerCount = 0, cpuCount = 0;
+      for (let r = 0; r < 8; r++) {
+        for (let c = 0; c < 8; c++) {
+          if (board[r][c]?.player === 'human') playerCount++;
+          if (board[r][c]?.player === 'cpu') cpuCount++;
+        }
+      }
+      
+      if (cpuCount === 0) {
+        showWin(true);
+        return true;
+      }
+      if (playerCount === 0) {
+        showWin(false);
+        return true;
+      }
+      return false;
+    }
+
+    function showWin(playerWon) {
+      gameOver = true;
+      const modal = document.getElementById('win-modal');
+      const emoji = document.getElementById('win-emoji');
+      const text = document.getElementById('win-text');
+      
+      if (playerWon) {
+        emoji.textContent = '🏆';
+        text.textContent = 'You Win!';
+      } else {
+        emoji.textContent = '😢';
+        text.textContent = 'CPU Wins!';
+      }
+      
+      modal.classList.remove('hidden');
+    }
+
+    // Game Options State
+    let gameOptions = {
+      allowCaptures: true,
+      enableKings: true,
+      includeSorry: true,
+      includeSwap: true,
+      include7Split: true,
+      difficulty: 'medium'
+    };
+
+    // Event Listeners
+    document.getElementById('start-btn').addEventListener('click', () => {
+      document.getElementById('instructions-modal').classList.add('hidden');
+      document.getElementById('options-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('back-to-instructions-btn').addEventListener('click', () => {
+      document.getElementById('options-modal').classList.add('hidden');
+      document.getElementById('instructions-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('start-game-btn').addEventListener('click', () => {
+      // Save options
+      gameOptions.allowCaptures = document.getElementById('option-captures').checked;
+      gameOptions.enableKings = document.getElementById('option-kings').checked;
+      gameOptions.includeSorry = document.getElementById('option-sorry').checked;
+      gameOptions.includeSwap = document.getElementById('option-swap').checked;
+      gameOptions.include7Split = document.getElementById('option-7split').checked;
+      gameOptions.difficulty = document.getElementById('difficulty-select').value;
+      
+      document.getElementById('options-modal').classList.add('hidden');
+      document.getElementById('game-container').classList.remove('hidden');
+      initBoard();
+    });
+
+    document.getElementById('draw-card-btn').addEventListener('click', drawCard);
+
+    document.getElementById('new-game-btn').addEventListener('click', () => {
+      document.getElementById('win-modal').classList.add('hidden');
+      initBoard();
+    });
+
+    document.getElementById('play-again-btn').addEventListener('click', () => {
+      document.getElementById('win-modal').classList.add('hidden');
+      initBoard();
+    });
+
+    // Element SDK Integration
+    async function onConfigChange(config) {
+      const title = config.game_title || defaultConfig.game_title;
+      document.getElementById('game-title').textContent = title;
+      document.getElementById('modal-title').textContent = '🎲 ' + title + ' 🎲';
+      
+      const primary = config.primary_color || defaultConfig.primary_color;
+      const secondary = config.secondary_color || defaultConfig.secondary_color;
+      const textColor = config.text_color || defaultConfig.text_color;
+      
+      document.getElementById('app').style.background = `linear-gradient(135deg, ${secondary} 0%, ${secondary}ee 50%, ${secondary}cc 100%)`;
+      document.getElementById('game-title').style.color = primary;
+    }
+
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (config) => ({
+          recolorables: [
+            {
+              get: () => config.secondary_color || defaultConfig.secondary_color,
+              set: (v) => { config.secondary_color = v; window.elementSdk.setConfig({ secondary_color: v }); }
+            },
+            {
+              get: () => config.board_color || defaultConfig.board_color,
+              set: (v) => { config.board_color = v; window.elementSdk.setConfig({ board_color: v }); }
+            },
+            {
+              get: () => config.text_color || defaultConfig.text_color,
+              set: (v) => { config.text_color = v; window.elementSdk.setConfig({ text_color: v }); }
+            },
+            {
+              get: () => config.primary_color || defaultConfig.primary_color,
+              set: (v) => { config.primary_color = v; window.elementSdk.setConfig({ primary_color: v }); }
+            },
+            {
+              get: () => config.accent_color || defaultConfig.accent_color,
+              set: (v) => { config.accent_color = v; window.elementSdk.setConfig({ accent_color: v }); }
+            }
+          ],
+          borderables: [],
+          fontEditable: undefined,
+          fontSizeable: undefined
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ['game_title', config.game_title || defaultConfig.game_title]
+        ])
+      });
+    }
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9d0969a8a327729b',t:'MTc3MTU0MjM2NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
